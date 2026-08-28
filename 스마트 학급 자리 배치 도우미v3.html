@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트 학급 자리 배치 도우미 (교사 시점)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap');
+        body { font-family: '학교안심 바른돋움', '학교안심 둥근미소', '학교안심 맑은날', 'Noto Sans KR', sans-serif; }
+        .animate-fadeIn { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        .emoji-font { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"; }
+
+        /* 💡 인쇄 전용 스타일: 가로 방향 강제, A4 핏 꽉 차게 최적화 */
+        @media print {
+            @page { size: A4 landscape; margin: 10mm; }
+            body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background-color: white !important; margin: 0; padding: 0; }
+            #print-wrapper { overflow: visible !important; width: 100% !important; margin: 0 auto !important; padding: 0 !important; display: flex; justify-content: center; }
+            #print-inner { margin: 0 auto !important; width: 100% !important; display: flex; justify-content: center; }
+            .print-border-none { border: none !important; box-shadow: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-emerald-50 text-gray-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- 아이콘 컴포넌트 ---
+        const IconUsers = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+        const IconUser = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+        const IconSettings = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>;
+        const IconAlertCircle = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>;
+        const IconCheck = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="20 6 9 17 4 12"/></svg>;
+        const IconRefreshCw = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>;
+        const IconX = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+        const IconMapPin = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>;
+        const IconLink = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>;
+        const IconSparkles = ({ size=24, className="" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+                <path d="M5 3v4M3 5h4M19 3v4M17 5h4M5 19v4M3 21h4"/>
+            </svg>
+        );
+        const IconPrinter = ({ size=24, className="" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <polyline points="6 9 6 2 18 2 18 9"/>
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                <rect width="12" height="8" x="6" y="14"/>
+            </svg>
+        );
+        const IconSave = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
+        const IconFolder = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>;
+        const IconUserMinus = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="23" y1="11" x2="17" y2="11"/></svg>;
+
+        const animalList = ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐥', '🦉', '🦄'];
+        const getAnimal = (id) => {
+            let hash = 0;
+            for (let i = 0; i < id.length; i++) {
+                hash = id.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            return animalList[Math.abs(hash) % animalList.length];
+        };
+
+        const cleanName = (name) => {
+            return name ? name.replace(/^[\d\s\.\-_]+/, '').trim() : '';
+        };
+
+        // 💡 새롭게 추가된 이름 분리 함수 (번호와 이름을 예쁘게 나눠줍니다)
+        const parseName = (rawName) => {
+            const match = rawName.match(/^(\d+)[.\s\-_]*(.+)/);
+            if (match) {
+                return { num: match[1], name: match[2].trim() };
+            }
+            return { num: null, name: rawName.trim() };
+        };
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('settings');
+            
+            // 1. 기본 설정 
+            const [boysCount, setBoysCount] = useState(15);
+            const [girlsCount, setGirlsCount] = useState(15);
+            const [layout, setLayout] = useState('pair');
+            const [bundans, setBundans] = useState(4);
+            const [genderPattern, setGenderPattern] = useState('random');
+            const [theme, setTheme] = useState('simple'); 
+
+            // 2. 학생 데이터
+            const [students, setStudents] = useState([]);
+            
+            // 3. 조건 설정
+            const [fixedSeats, setFixedSeats] = useState({});
+            const [forbiddenPairs, setForbiddenPairs] = useState([]);
+            const [positionConstraints, setPositionConstraints] = useState({}); 
+            const [selectedSeatIndex, setSelectedSeatIndex] = useState(null);
+            
+            // 구글 시트 연동 상태
+            const [sheetUrl, setSheetUrl] = useState('');
+            const [isLoadingSheet, setIsLoadingSheet] = useState(false);
+            const [showSheetGuide, setShowSheetGuide] = useState(false);
+
+            // 4. 결과 및 수동 교체 상태
+            const [seatingGrid, setSeatingGrid] = useState(null);
+            const [isGenerating, setIsGenerating] = useState(false);
+            const [errorMsg, setErrorMsg] = useState('');
+            const [warningMsg, setWarningMsg] = useState('');
+            const [swapSourceIndex, setSwapSourceIndex] = useState(null);
+
+            // 5. 인쇄 가이드
+            const [showPrintGuide, setShowPrintGuide] = useState(false);
+
+            const fileInputRef = useRef(null);
+
+            // 💡 테스트용 가상 학생 이름 리스트 (남 35, 여 35)
+            const boyNames = ['김민준', '이서준', '박도윤', '최예준', '정시우', '강하준', '조지호', '윤주원', '장지훈', '임건우', '한서진', '오우진', '서선우', '신연우', '권유준', '황서환', '송승우', '안준희', '류건우', '홍시윤', '고태윤', '문지환', '양도현', '배준형', '백은우', '허정우', '남동현', '심재윤', '노지안', '하승민', '곽도훈', '성지용', '차민혁', '우현우', '구시온'];
+            const girlNames = ['김서연', '이서윤', '박지우', '최서현', '정하은', '강하윤', '조민서', '윤지유', '장지민', '임채원', '한수아', '오지아', '서다은', '신예원', '권소율', '황지안', '송서진', '안채빈', '류아윤', '홍다인', '고은서', '문나윤', '양소민', '배채아', '백수민', '허가은', '남다윤', '심지현', '노유나', '하은지', '곽보미', '성주은', '차서아', '우민지', '구예서'];
+
+            useEffect(() => {
+                if (layout === 'single' && (genderPattern === 'mixed' || genderPattern === 'same' || genderPattern === 'same_seq_M' || genderPattern === 'same_seq_F')) {
+                    setGenderPattern('random');
+                }
+            }, [layout, genderPattern]);
+
+            useEffect(() => {
+                if (students.length === 0) {
+                    initStudents(boysCount, girlsCount);
+                }
+            }, []);
+
+            const initStudents = (bCount, gCount) => {
+                let newStudents = [];
+                for (let i = 0; i < bCount; i++) {
+                    newStudents.push({ id: `M${i+1}`, name: `${i+1} ${boyNames[i] || `남${i+1}`}`, gender: 'M' });
+                }
+                for (let i = 0; i < gCount; i++) {
+                    newStudents.push({ id: `F${i+1}`, name: `${bCount + i + 1} ${girlNames[i] || `여${i+1}`}`, gender: 'F' });
+                }
+                setStudents(newStudents);
+            }
+
+            const handleLoadSheet = () => {
+                if (!sheetUrl) return;
+                setIsLoadingSheet(true);
+
+                const match = sheetUrl.match(/\/d\/([a-zA-Z0-9-_]+)/);
+                if (!match) {
+                    alert("❌ 유효한 구글 시트 링크가 아닙니다. 링크를 다시 확인해주세요.");
+                    setIsLoadingSheet(false);
+                    return;
+                }
+
+                const sheetId = match[1];
+                const gidMatch = sheetUrl.match(/gid=([0-9]+)/);
+                const gidParam = gidMatch ? `&gid=${gidMatch[1]}` : '';
+                
+                const callbackName = `handleGoogleSheetData_${Date.now()}`;
+                
+                window[callbackName] = (data) => {
+                    try {
+                        if (data.status === 'error') {
+                            throw new Error("구글 시트 접근 거부. 공유 설정이 '링크가 있는 모든 사용자'인지 확인하세요.");
+                        }
+
+                        const table = data.table;
+                        const rows = table.rows;
+                        
+                        let newBoys = [];
+                        let newGirls = [];
+                        let newForbidden = [];
+                        const nameToIdMap = {};
+                        let boyIdCounter = 1;
+                        let girlIdCounter = 1;
+
+                        let startIdx = 0;
+                        if (rows.length > 0) {
+                            const firstRowA = rows[0].c[0]?.v || '';
+                            const firstRowB = rows[0].c[1]?.v || '';
+                            if (String(firstRowA).includes('남') || String(firstRowA).includes('이름') || String(firstRowB).includes('여')) {
+                                startIdx = 1;
+                            }
+                        }
+
+                        for (let i = startIdx; i < rows.length; i++) {
+                            const cells = rows[i].c;
+                            if (!cells) continue;
+                            
+                            const boyNameRaw = cells[0]?.v ? String(cells[0].v).trim() : '';
+                            const girlNameRaw = cells[1]?.v ? String(cells[1].v).trim() : '';
+
+                            if (boyNameRaw) {
+                                const id = `M${boyIdCounter++}`;
+                                newBoys.push({ id, name: boyNameRaw, gender: 'M' }); 
+                                nameToIdMap[cleanName(boyNameRaw)] = id; 
+                            }
+                            if (girlNameRaw) {
+                                const id = `F${girlIdCounter++}`;
+                                newGirls.push({ id, name: girlNameRaw, gender: 'F' }); 
+                                nameToIdMap[cleanName(girlNameRaw)] = id; 
+                            }
+                        }
+
+                        for (let i = startIdx; i < rows.length; i++) {
+                            const cells = rows[i].c;
+                            if (!cells) continue;
+                            
+                            for (let col = 2; col <= 18; col += 2) {
+                                const fp1NameRaw = cells[col]?.v ? String(cells[col].v).trim() : '';
+                                const fp2NameRaw = cells[col + 1]?.v ? String(cells[col+1].v).trim() : '';
+                                
+                                const fp1Clean = cleanName(fp1NameRaw);
+                                const fp2Clean = cleanName(fp2NameRaw);
+
+                                if (fp1Clean && fp2Clean && nameToIdMap[fp1Clean] && nameToIdMap[fp2Clean]) {
+                                    const id1 = nameToIdMap[fp1Clean];
+                                    const id2 = nameToIdMap[fp2Clean];
+                                    
+                                    const exists = newForbidden.some(
+                                        f => (f.id1 === id1 && f.id2 === id2) || (f.id1 === id2 && f.id2 === id1)
+                                    );
+                                    if (!exists && id1 !== id2) {
+                                        newForbidden.push({ id1, id2 });
+                                    }
+                                }
+                            }
+                        }
+
+                        if (newBoys.length > 0 || newGirls.length > 0) {
+                            setBoysCount(Math.min(newBoys.length, 35)); 
+                            setGirlsCount(Math.min(newGirls.length, 35)); 
+                            setStudents([...newBoys.slice(0, 35), ...newGirls.slice(0, 35)]);
+                            setForbiddenPairs(newForbidden);
+                            setFixedSeats({});
+                            alert(`구글 시트 연동 성공! 🎉\n남학생 ${Math.min(newBoys.length, 35)}명, 여학생 ${Math.min(newGirls.length, 35)}명\n[총 ${newForbidden.length}건]의 과거 짝꿍 기록을 완벽하게 불러왔습니다.`);
+                        } else {
+                            alert('시트에서 학생 이름을 찾지 못했습니다. A열에 남학생, B열에 여학생 이름이 있는지 확인해주세요.');
+                        }
+                    } catch(e) {
+                        console.error(e);
+                        alert(`❌ 데이터 처리 오류: ${e.message}\n공유 권한 설정을 꼭 확인해주세요!`);
+                    } finally {
+                        delete window[callbackName];
+                        const s = document.getElementById(callbackName);
+                        if (s) s.remove();
+                        setIsLoadingSheet(false);
+                    }
+                };
+
+                const script = document.createElement('script');
+                script.id = callbackName;
+                script.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=responseHandler:${callbackName}${gidParam}`;
+                
+                script.onerror = () => {
+                    alert('❌ 구글 서버에 연결할 수 없습니다. (네트워크 확인 요망)');
+                    delete window[callbackName];
+                    script.remove();
+                    setIsLoadingSheet(false);
+                };
+
+                document.body.appendChild(script);
+            };
+
+            const totalStudents = boysCount + girlsCount;
+            const cols = layout === 'pair' ? bundans * 2 : bundans;
+            const rows = Math.ceil(totalStudents / cols);
+            const totalSeats = rows * cols;
+            const validSeatCount = totalStudents;
+
+            let frontSeatCount = 0;
+            let backSeatCount = 0;
+            for (let i = 0; i < validSeatCount; i++) {
+                const r = Math.floor(i / cols);
+                if (r < Math.floor(rows / 2)) frontSeatCount++;
+                if (r >= Math.ceil(rows / 2)) backSeatCount++;
+            }
+
+            const handleStudentNameChange = (id, newName) => {
+                setStudents(students.map(s => s.id === id ? { ...s, name: newName } : s));
+            };
+
+            const handleKeyDown = (e, currentId) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const currentIndex = students.findIndex(s => s.id === currentId);
+                    if (currentIndex < students.length - 1) {
+                        const nextId = students[currentIndex + 1].id;
+                        const nextInput = document.getElementById(`input-${nextId}`);
+                        if (nextInput) {
+                            nextInput.focus();
+                            nextInput.select();
+                        }
+                    }
+                }
+            };
+
+            const handleCountChange = (type, value) => {
+                let val = parseInt(value);
+                if (isNaN(val)) val = 0;
+                if (val > 35) val = 35;
+                if (val < 0) val = 0;
+                
+                if (type === 'boys') {
+                    setBoysCount(val);
+                    adjustStudentsArray('M', val);
+                } else {
+                    setGirlsCount(val);
+                    adjustStudentsArray('F', val);
+                }
+            };
+
+            const adjustStudentsArray = (gender, newCount) => {
+                const currentGenderStudents = students.filter(s => s.gender === gender);
+                const otherGenderStudents = students.filter(s => s.gender !== gender);
+                const nameList = gender === 'M' ? boyNames : girlNames;
+                const prefix = gender === 'M' ? '남' : '여';
+                
+                let updated = [...currentGenderStudents];
+                if (newCount > currentGenderStudents.length) {
+                    for (let i = currentGenderStudents.length; i < newCount; i++) {
+                        let maxIdNum = 0;
+                        currentGenderStudents.forEach(s => {
+                            const num = parseInt(s.id.substring(1));
+                            if (num > maxIdNum) maxIdNum = num;
+                        });
+                        const newIdNum = maxIdNum + 1;
+                        // 💡 새로 추가되는 학생도 번호 포맷 적용
+                        const autoNum = gender === 'M' ? newIdNum : boysCount + newIdNum;
+                        updated.push({ 
+                            id: `${gender}${newIdNum}`, 
+                            name: `${autoNum} ${nameList[i] || `${prefix}${newIdNum}`}`, 
+                            gender 
+                        });
+                    }
+                } else {
+                    updated = updated.slice(0, newCount);
+                }
+                
+                if(gender === 'M') setStudents([...updated, ...otherGenderStudents]);
+                else setStudents([...otherGenderStudents, ...updated]);
+            }
+
+            const [fp1, setFp1] = useState('');
+            const [fp2, setFp2] = useState('');
+            
+            const addForbiddenPair = () => {
+                if (!fp1 || !fp2 || fp1 === fp2) return;
+                const exists = forbiddenPairs.some(
+                    f => (f.id1 === fp1 && f.id2 === fp2) || (f.id1 === fp2 && f.id2 === fp1)
+                );
+                if (!exists) {
+                    setForbiddenPairs([...forbiddenPairs, { id1: fp1, id2: fp2 }]);
+                }
+                setFp1(''); setFp2('');
+            };
+
+            const removeForbiddenPair = (index) => {
+                setForbiddenPairs(forbiddenPairs.filter((_, i) => i !== index));
+            };
+
+            const handleAutoReverse = () => {
+                if (!seatingGrid) {
+                    alert("❌ 불러온 '이전 좌석표' 데이터가 없습니다.\n\n먼저 [기본 설정] 탭에서 백업 파일을 불러오거나, 자리 배치를 최소 1회 완료해야 합니다.");
+                    return;
+                }
+
+                let candidatesForFront = [];
+                let candidatesForBack = [];
+
+                // 1. 이전 좌석을 바탕으로 반전 대상자 분류
+                seatingGrid.forEach((student, i) => {
+                    if (!student) return;
+                    const r = Math.floor(i / cols);
+                    const isFrontRow = r < Math.floor(rows / 2);
+                    const isBackRow = r >= Math.ceil(rows / 2);
+
+                    if (isFrontRow) {
+                        candidatesForBack.push(student.id); // 앞자리였던 학생은 뒷자리 후보로
+                    } else if (isBackRow) {
+                        candidatesForFront.push(student.id); // 뒷자리였던 학생은 앞자리 후보로
+                    }
+                });
+
+                // 2. 💡 핵심 수정: 좌석 수 불균형 대비 (무작위 섞기 후 가용 좌석만큼만 자르기)
+                candidatesForFront.sort(() => Math.random() - 0.5);
+                candidatesForBack.sort(() => Math.random() - 0.5);
+
+                const finalFront = candidatesForFront.slice(0, frontSeatCount);
+                const finalBack = candidatesForBack.slice(0, backSeatCount);
+
+                // 3. 기존 수동 설정 초기화 후 새롭게 덮어쓰기 (깔끔한 리셋)
+                const newConstraints = {}; 
+                let reversedCount = 0;
+
+                finalFront.forEach(id => { newConstraints[id] = 'front'; reversedCount++; });
+                finalBack.forEach(id => { newConstraints[id] = 'back'; reversedCount++; });
+
+                setPositionConstraints(newConstraints);
+
+                // 4. 결과 알림창 개선
+                let msg = `✅ 이전 좌석표 분석 완료!\n총 ${reversedCount}명의 '앞/뒤' 조건이 자동으로 반전되어 지정되었습니다.`;
+                const droppedCount = (candidatesForFront.length + candidatesForBack.length) - reversedCount;
+                
+                if (droppedCount > 0) {
+                    msg += `\n\n💡 앞/뒷자리 가용 좌석 수 불균형(마지막 줄 등)으로 인해 자리가 부족해진 ${droppedCount}명은 부득이하게 '무관'으로 자동 처리되었습니다.`;
+                }
+
+                alert(msg);
+            };
+
+            const handleAutoAddForbidden = () => {
+                if (!seatingGrid) {
+                    alert("❌ 불러온 '이전 좌석표' 데이터가 없습니다.\n\n먼저 [기본 설정] 탭에서 백업 파일을 불러오거나, 자리 배치를 최소 1회 완료해야 합니다.");
+                    return;
+                }
+
+                let addedCount = 0;
+                const newForbidden = [...forbiddenPairs];
+
+                for (let i = 0; i < seatingGrid.length; i++) {
+                    const s1 = seatingGrid[i];
+                    if (!s1) continue;
+
+                    if (layout === 'pair' && i % 2 === 0 && i + 1 < validSeatCount) {
+                        const s2 = seatingGrid[i+1];
+                        if (s2) {
+                            const exists = newForbidden.some(f => (f.id1 === s1.id && f.id2 === s2.id) || (f.id1 === s2.id && f.id2 === s1.id));
+                            if (!exists) {
+                                newForbidden.push({ id1: s1.id, id2: s2.id });
+                                addedCount++;
+                            }
+                        }
+                    } 
+                    else if (layout === 'single') {
+                        const c = i % cols;
+                        if (c < cols - 1 && i + 1 < validSeatCount) {
+                            const s2 = seatingGrid[i+1];
+                            if (s2) {
+                                const exists = newForbidden.some(f => (f.id1 === s1.id && f.id2 === s2.id) || (f.id1 === s2.id && f.id2 === s1.id));
+                                if (!exists) {
+                                    newForbidden.push({ id1: s1.id, id2: s2.id });
+                                    addedCount++;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (addedCount > 0) {
+                    setForbiddenPairs(newForbidden);
+                    alert(`✅ 이전 좌석표 분석 완료!\n나란히 앉았던 총 ${addedCount}쌍의 조합이 기피 조건에 추가(누적)되었습니다.`);
+                } else {
+                    alert(`💡 이미 모든 이전 짝꿍 조합이 기피 조건에 등록되어 있습니다. (추가된 건 없음)`);
+                }
+            };
+
+            const handleExport = async () => {
+                const data = {
+                    boysCount, girlsCount, layout, bundans, genderPattern, theme,
+                    students, fixedSeats, forbiddenPairs, positionConstraints,
+                    seatingGrid
+                };
+                const jsonString = JSON.stringify(data, null, 2);
+                const defaultFilename = `학급자리배치_${new Date().toLocaleDateString().replace(/\./g,'').replace(/\s/g,'')}.json`;
+
+                // 💡 일반 다운로드 우회 함수
+                const fallbackDownload = () => {
+                    const blob = new Blob([jsonString], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.style.display = 'none';
+                    a.href = url;
+                    a.download = defaultFilename;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    alert("✅ 다운로드 폴더에 안전하게 저장되었습니다.\n(다음 달에 이 파일을 불러와서 작업하세요!)");
+                };
+
+                try {
+                    if (window.showSaveFilePicker) {
+                        try {
+                            const fileHandle = await window.showSaveFilePicker({
+                                suggestedName: defaultFilename,
+                                types: [{
+                                    description: '자리배치 백업 파일 (JSON)',
+                                    accept: {'application/json': ['.json']}
+                                }]
+                            });
+                            const writable = await fileHandle.createWritable();
+                            await writable.write(jsonString);
+                            await writable.close();
+                            alert("✅ 지정하신 위치에 파일이 안전하게 저장되었습니다.\n(다음 달에 이 파일을 불러와서 작업하세요!)");
+                        } catch (err) {
+                            // 사용자가 취소를 누른 경우 중단
+                            if (err.name === 'AbortError') return;
+                            
+                            // 💡 보안 환경(iframe)에서 창 띄우기가 막힌 경우 일반 다운로드로 즉시 우회
+                            console.warn("폴더 지정 저장 기능이 차단된 환경입니다. 일반 다운로드로 우회합니다.", err);
+                            fallbackDownload();
+                        }
+                    } else {
+                        // 미지원 브라우저인 경우 일반 다운로드
+                        fallbackDownload();
+                    }
+                } catch (err) {
+                    console.error(err);
+                    alert("❌ 파일 저장 중 오류가 발생했습니다.");
+                }
+            };
+
+            const handleImport = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    try {
+                        const data = JSON.parse(evt.target.result);
+                        if (data.boysCount !== undefined) setBoysCount(data.boysCount);
+                        if (data.girlsCount !== undefined) setGirlsCount(data.girlsCount);
+                        if (data.layout) setLayout(data.layout);
+                        if (data.bundans) setBundans(data.bundans);
+                        if (data.genderPattern) setGenderPattern(data.genderPattern);
+                        if (data.theme) setTheme(data.theme);
+                        if (data.students) setStudents(data.students);
+                        if (data.fixedSeats) setFixedSeats(data.fixedSeats);
+                        if (data.forbiddenPairs) setForbiddenPairs(data.forbiddenPairs);
+                        if (data.positionConstraints) setPositionConstraints(data.positionConstraints);
+                        if (data.seatingGrid) setSeatingGrid(data.seatingGrid);
+                        alert("📂 백업 데이터를 성공적으로 불러왔습니다!\n(이전 기피 목록과 좌석표 기록도 모두 복원되었습니다.)");
+                        setActiveTab('conditions');
+                    } catch (err) {
+                        alert("❌ 파일을 읽는 중 오류가 발생했습니다. 올바른 자리배치 백업 파일인지 확인해주세요.");
+                    }
+                };
+                reader.readAsText(file);
+                e.target.value = ''; 
+            };
+
+            const generateSeats = () => {
+                setIsGenerating(true);
+                setErrorMsg('');
+                setWarningMsg('');
+                setSwapSourceIndex(null); 
+                setShowPrintGuide(false);
+                
+                setTimeout(() => {
+                    let frontAssigned = Object.values(positionConstraints).filter(v => v === 'front').length;
+                    let backAssigned = Object.values(positionConstraints).filter(v => v === 'back').length;
+                    if (frontAssigned > frontSeatCount) {
+                        setErrorMsg(`앞자리 지정 인원(${frontAssigned}명)이 실제 앞자리 좌석 수(${frontSeatCount}석)보다 많습니다. 조건을 수정해주세요.`);
+                        setIsGenerating(false);
+                        return;
+                    }
+                    if (backAssigned > backSeatCount) {
+                        setErrorMsg(`뒷자리 지정 인원(${backAssigned}명)이 실제 뒷자리 좌석 수(${backSeatCount}석)보다 많습니다. 조건을 수정해주세요.`);
+                        setIsGenerating(false);
+                        return;
+                    }
+
+                    let maxAttempts = 3000;
+                    let successGrid = null;
+                    let finalBrokenCount = 0;
+
+                    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                        let grid = [...Array(totalSeats).fill(null)];
+                        let unassignedBoys = students.filter(s => s.gender === 'M');
+                        let unassignedGirls = students.filter(s => s.gender === 'F');
+
+                        for (const [idxStr, sId] of Object.entries(fixedSeats)) {
+                            const idx = parseInt(idxStr);
+                            if (idx >= validSeatCount) continue;
+                            const s = students.find(x => x.id === sId);
+                            if (s) {
+                                grid[idx] = s;
+                                if (s.gender === 'M') unassignedBoys = unassignedBoys.filter(x => x.id !== s.id);
+                                else unassignedGirls = unassignedGirls.filter(x => x.id !== s.id);
+                            }
+                        }
+
+                        let requiredGenders = [...Array(validSeatCount).fill(null)];
+                        for (let i = 0; i < validSeatCount; i++) {
+                            if (grid[i]) requiredGenders[i] = grid[i].gender;
+                        }
+
+                        let bCount = unassignedBoys.length;
+                        let gCount = unassignedGirls.length;
+
+                        // 패턴에 따른 성별 할당
+                        if (genderPattern === 'column_MF' || genderPattern === 'column_FM') {
+                            const firstGender = genderPattern === 'column_MF' ? 'M' : 'F';
+                            const secondGender = genderPattern === 'column_MF' ? 'F' : 'M';
+                            
+                            for (let i = 0; i < validSeatCount; i++) {
+                                if (grid[i] || requiredGenders[i]) continue;
+                                
+                                let targetGender = null;
+                                if (layout === 'pair') {
+                                    targetGender = (i % 2 === 0) ? firstGender : secondGender;
+                                } else {
+                                    const cIdx = i % cols;
+                                    targetGender = (cIdx % 2 === 0) ? firstGender : secondGender;
+                                }
+                                
+                                if (targetGender === 'M' && bCount > 0) { requiredGenders[i] = 'M'; bCount--; }
+                                else if (targetGender === 'F' && gCount > 0) { requiredGenders[i] = 'F'; gCount--; }
+                                else if (bCount > 0) { requiredGenders[i] = 'M'; bCount--; }
+                                else if (gCount > 0) { requiredGenders[i] = 'F'; gCount--; }
+                            }
+                        } else if (genderPattern === 'same_seq_M' || genderPattern === 'same_seq_F') {
+                            const firstGender = genderPattern === 'same_seq_M' ? 'M' : 'F';
+                            const secondGender = genderPattern === 'same_seq_M' ? 'F' : 'M';
+
+                            let orderedIndices = [];
+                            for (let b = 0; b < bundans; b++) {
+                                for (let r = 0; r < rows; r++) {
+                                    for (let s = 0; s < (layout === 'pair' ? 2 : 1); s++) {
+                                        const i = r * cols + b * (layout === 'pair' ? 2 : 1) + s;
+                                        if (i < validSeatCount) {
+                                            orderedIndices.push(i);
+                                        }
+                                    }
+                                }
+                            }
+
+                            let c1 = firstGender === 'M' ? bCount : gCount;
+                            let c2 = secondGender === 'M' ? bCount : gCount;
+
+                            for (let idx = 0; idx < orderedIndices.length; idx++) {
+                                let i = orderedIndices[idx];
+                                if (grid[i] || requiredGenders[i]) continue;
+
+                                if (layout === 'pair' && idx % 2 === 0 && idx + 1 < orderedIndices.length) {
+                                    let nextI = orderedIndices[idx + 1];
+                                    if (!grid[nextI] && !requiredGenders[nextI]) {
+                                        if (c1 >= 2) {
+                                            requiredGenders[i] = firstGender; requiredGenders[nextI] = firstGender; c1 -= 2;
+                                        } else if (c2 >= 2) {
+                                            requiredGenders[i] = secondGender; requiredGenders[nextI] = secondGender; c2 -= 2;
+                                        } else if (c1 > 0 && c2 > 0) {
+                                            requiredGenders[i] = firstGender; requiredGenders[nextI] = secondGender; c1--; c2--;
+                                        } else if (c1 > 0) {
+                                            requiredGenders[i] = firstGender; c1--;
+                                        } else if (c2 > 0) {
+                                            requiredGenders[i] = secondGender; c2--;
+                                        }
+                                        idx++;
+                                        continue;
+                                    }
+                                }
+
+                                if (c1 > 0) { requiredGenders[i] = firstGender; c1--; }
+                                else if (c2 > 0) { requiredGenders[i] = secondGender; c2--; }
+                            }
+
+                            if (firstGender === 'M') { bCount = c1; gCount = c2; }
+                            else { bCount = c2; gCount = c1; }
+                            
+                        } else if (layout === 'pair' && (genderPattern === 'mixed' || genderPattern === 'same')) {
+                            for (let i = 0; i < validSeatCount; i += 2) {
+                                if (i + 1 >= validSeatCount) {
+                                    if (!requiredGenders[i] && !grid[i]) {
+                                        if (bCount > gCount) { requiredGenders[i] = 'M'; bCount--; }
+                                        else { requiredGenders[i] = 'F'; gCount--; }
+                                    }
+                                    continue;
+                                }
+
+                                const r1 = requiredGenders[i];
+                                const r2 = requiredGenders[i + 1];
+
+                                if (!r1 && !r2) {
+                                    if (genderPattern === 'mixed') {
+                                        if (bCount > 0 && gCount > 0) {
+                                            if (Math.random() > 0.5) { requiredGenders[i] = 'M'; requiredGenders[i+1] = 'F'; }
+                                            else { requiredGenders[i] = 'F'; requiredGenders[i+1] = 'M'; }
+                                            bCount--; gCount--;
+                                        } else {
+                                            if (bCount > 1) { requiredGenders[i] = 'M'; requiredGenders[i+1] = 'M'; bCount -= 2; }
+                                            else if (gCount > 1) { requiredGenders[i] = 'F'; requiredGenders[i+1] = 'F'; gCount -= 2; }
+                                            else if (bCount === 1) { requiredGenders[i] = 'M'; bCount--; }
+                                            else if (gCount === 1) { requiredGenders[i] = 'F'; gCount--; }
+                                        }
+                                    } else if (genderPattern === 'same') {
+                                        if (bCount >= 2 && gCount >= 2) {
+                                            if (Math.random() > 0.5) { requiredGenders[i] = 'M'; requiredGenders[i+1] = 'M'; bCount -= 2; }
+                                            else { requiredGenders[i] = 'F'; requiredGenders[i+1] = 'F'; gCount -= 2; }
+                                        } else if (bCount >= 2) { requiredGenders[i] = 'M'; requiredGenders[i+1] = 'M'; bCount -= 2; }
+                                        else if (gCount >= 2) { requiredGenders[i] = 'F'; requiredGenders[i+1] = 'F'; gCount -= 2; }
+                                        else {
+                                            if (bCount > 0 && gCount > 0) { requiredGenders[i] = 'M'; requiredGenders[i+1] = 'F'; bCount--; gCount--; }
+                                        }
+                                    }
+                                } else if (r1 && !r2) {
+                                    const target = genderPattern === 'mixed' ? (r1 === 'M' ? 'F' : 'M') : r1;
+                                    if (target === 'M' && bCount > 0) { requiredGenders[i+1] = 'M'; bCount--; }
+                                    else if (target === 'F' && gCount > 0) { requiredGenders[i+1] = 'F'; gCount--; }
+                                    else if (bCount > 0) { requiredGenders[i+1] = 'M'; bCount--; }
+                                    else if (gCount > 0) { requiredGenders[i+1] = 'F'; gCount--; }
+                                } else if (!r1 && r2) {
+                                    const target = genderPattern === 'mixed' ? (r2 === 'M' ? 'F' : 'M') : r2;
+                                    if (target === 'M' && bCount > 0) { requiredGenders[i] = 'M'; bCount--; }
+                                    else if (target === 'F' && gCount > 0) { requiredGenders[i] = 'F'; gCount--; }
+                                    else if (bCount > 0) { requiredGenders[i] = 'M'; bCount--; }
+                                    else if (gCount > 0) { requiredGenders[i] = 'F'; gCount--; }
+                                }
+                            }
+                        }
+
+                        // 💡 핵심 버그 수정: '무작위' 패턴일 경우 빈 자리에 성별을 강제 할당하지 않음!
+                        // 남는 빈 자리는 패턴이 있을 때만 무작위 성별로 채워줍니다.
+                        if (genderPattern !== 'random') {
+                            let remainingGenders = [];
+                            for (let k = 0; k < bCount; k++) remainingGenders.push('M');
+                            for (let k = 0; k < gCount; k++) remainingGenders.push('F');
+                            remainingGenders.sort(() => Math.random() - 0.5);
+
+                            for (let i = 0; i < validSeatCount; i++) {
+                                if (!requiredGenders[i] && !grid[i]) {
+                                    requiredGenders[i] = remainingGenders.pop();
+                                }
+                            }
+                        }
+
+                        let unassigned = [...unassignedBoys, ...unassignedGirls].sort(() => Math.random() - 0.5);
+                        let placementFailed = false;
+                        let brokenCount = 0;
+                        let allowPositionBreak = attempt > 2000; // 💡 2000번 이상 실패하면 꼬인 조건 강제 완화 시작
+
+                        // 💡 알고리즘 초고도화: 기피 대상이 많거나 위치가 강제된 '배치하기 어려운' 학생부터 1순위로 배치
+                        unassigned.sort((a, b) => {
+                            let aForb = forbiddenPairs.filter(f => f.id1 === a.id || f.id2 === a.id).length;
+                            let bForb = forbiddenPairs.filter(f => f.id1 === b.id || f.id2 === b.id).length;
+                            let aConst = positionConstraints[a.id] ? 1 : 0;
+                            let bConst = positionConstraints[b.id] ? 1 : 0;
+                            
+                            if (bConst !== aConst) return bConst - aConst; 
+                            return bForb - aForb;
+                        });
+
+                        for (const student of unassigned) {
+                            let tier1 = []; // 완벽한 자리 (성별+위치+기피X)
+                            let tier2 = []; // 보험 자리 1 (성별+위치+기피O) - 선생님의 기피 확률 하향 요청 반영
+                            let tier3 = []; // 보험 자리 2 (성별+위치무시+기피X)
+                            let tier4 = []; // 최후 자리 (성별+위치무시+기피O)
+
+                            for (let i = 0; i < validSeatCount; i++) {
+                                if (!grid[i]) {
+                                    if (requiredGenders[i] && requiredGenders[i] !== student.gender) continue;
+                                    
+                                    const r = Math.floor(i / cols);
+                                    const isFrontRow = r < Math.floor(rows / 2);
+                                    const isBackRow = r >= Math.ceil(rows / 2);
+
+                                    const pref = positionConstraints[student.id];
+                                    const matchesPosition = !pref || (pref === 'front' && isFrontRow) || (pref === 'back' && isBackRow);
+
+                                    // 가지치기 (Early Pruning): 배치하는 순간에 주변 기피 짝꿍 여부를 즉각 확인
+                                    let hasForbidden = false;
+                                    let n = [];
+                                    if (layout === 'pair') {
+                                        if (i % 2 === 0 && i + 1 < validSeatCount) n.push(i + 1);
+                                        if (i % 2 === 1 && i - 1 >= 0) n.push(i - 1);
+                                    } else {
+                                        const r_idx = Math.floor(i / cols);
+                                        const c_idx = i % cols;
+                                        if (c_idx > 0) n.push(i - 1);
+                                        if (c_idx < cols - 1) n.push(i + 1);
+                                        if (r_idx > 0) n.push(i - cols);
+                                        if (r_idx < rows - 1) n.push(i + cols);
+                                    }
+
+                                    for (let adj of n) {
+                                        const neighborStudent = grid[adj];
+                                        if (neighborStudent) {
+                                            const isForb = forbiddenPairs.some(f => 
+                                                (f.id1 === student.id && f.id2 === neighborStudent.id) ||
+                                                (f.id1 === neighborStudent.id && f.id2 === student.id)
+                                            );
+                                            if (isForb) {
+                                                hasForbidden = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    
+                                    if (matchesPosition) {
+                                        if (!hasForbidden) tier1.push(i);
+                                        else tier2.push(i);
+                                    } else {
+                                        if (!hasForbidden) tier3.push(i);
+                                        else tier4.push(i);
+                                    }
+                                }
+                            }
+
+                            let chosenSeat = null;
+                            if (tier1.length > 0) {
+                                chosenSeat = tier1[Math.floor(Math.random() * tier1.length)];
+                            } else if (tier2.length > 0) {
+                                chosenSeat = tier2[Math.floor(Math.random() * tier2.length)];
+                            } else if (allowPositionBreak && tier3.length > 0) {
+                                chosenSeat = tier3[Math.floor(Math.random() * tier3.length)];
+                                if (positionConstraints[student.id]) brokenCount++;
+                            } else if (allowPositionBreak && tier4.length > 0) {
+                                chosenSeat = tier4[Math.floor(Math.random() * tier4.length)];
+                                if (positionConstraints[student.id]) brokenCount++;
+                            }
+
+                            if (chosenSeat !== null) {
+                                grid[chosenSeat] = student;
+                            } else {
+                                placementFailed = true;
+                                break; 
+                            }
+                        }
+
+                        if (placementFailed) continue; 
+
+                        // 💡 배치 중 검증을 마쳤으므로 완성된 grid는 무결점 상태임
+                        successGrid = grid;
+                        finalBrokenCount = brokenCount;
+                        break;
+                    }
+
+                    setIsGenerating(false);
+                    if (successGrid) {
+                        setSeatingGrid(successGrid);
+                        setActiveTab('result');
+                        if (finalBrokenCount > 0) {
+                            setWarningMsg(`💡 남녀 성비 및 대형 패턴의 수학적 한계로 인해, ${finalBrokenCount}명의 앞/뒤 지정이 부득이하게 무시되었습니다.`);
+                        }
+                    } else {
+                        setErrorMsg('설정된 조건들의 조합이 너무 까다로워 이번 배치를 찾지 못했습니다. 짝꿍 기피 대상을 줄이거나 앞/뒤 지정 인원을 약간 조정해 보세요!');
+                    }
+                }, 100);
+            };
+
+            const handlePrint = () => {
+                setSwapSourceIndex(null);
+                window.print();
+            };
+
+            const handleDeskClick = (index) => {
+                if (activeTab !== 'result' || !seatingGrid) return;
+                if (index >= validSeatCount) return; 
+
+                if (swapSourceIndex === null) {
+                    setSwapSourceIndex(index);
+                } else {
+                    if (swapSourceIndex === index) {
+                        setSwapSourceIndex(null);
+                    } else {
+                        const newGrid = [...seatingGrid];
+                        const temp = newGrid[swapSourceIndex];
+                        newGrid[swapSourceIndex] = newGrid[index];
+                        newGrid[index] = temp;
+                        
+                        setSeatingGrid(newGrid);
+                        setSwapSourceIndex(null); 
+                    }
+                }
+            };
+
+            const renderDesk = (student, isExtraSeat, i) => {
+                if (isExtraSeat) {
+                    return (
+                        <div key={i} className="w-24 lg:w-32 h-24 lg:h-32 print:w-24 print:h-28 rounded-xl border-2 border-dashed border-[#D4C3AC] bg-transparent flex flex-col items-center justify-center opacity-40 cursor-not-allowed">
+                            <span className="text-[#A3927A] font-bold print:text-xs">빈 자리</span>
+                        </div>
+                    );
+                }
+
+                if (!student) {
+                    return <div key={i} className="w-24 lg:w-32 h-24 lg:h-32 print:w-24 print:h-28 rounded-xl border border-red-200 bg-red-50 flex items-center justify-center"><span className="text-red-400 font-bold">오류</span></div>;
+                }
+
+                const isSwapping = swapSourceIndex === i;
+                const parsed = parseName(student.name); // 💡 번호/이름 분리
+
+                return (
+                    <div 
+                        key={i} 
+                        onClick={() => handleDeskClick(i)}
+                        className={`relative w-24 lg:w-32 h-24 lg:h-32 print:w-24 print:h-28 rounded-xl print:rounded-lg border-2 cursor-pointer
+                        ${isSwapping ? 'border-blue-500 bg-blue-50 ring-4 ring-blue-200 scale-105 z-10' : 'border-[#E5D9C5] bg-[#FAFAF7] hover:-translate-y-1'} 
+                        print:border-gray-300 print:shadow-none shadow-[0_4px_0_#E5D9C5] flex flex-col items-center justify-center transition-all`}
+                    >
+                        <div className="absolute top-1 right-1 print:hidden w-3 h-1 bg-[#D4C3AC] rounded-full opacity-50"></div>
+                        
+                        <div className="flex flex-col items-center justify-center w-full px-1">
+                            {theme === 'emoji' && (
+                                <div className="text-3xl lg:text-4xl print:text-2xl mb-0.5 print:mb-1 drop-shadow-sm emoji-font">
+                                    {student.gender === 'M' ? '👦' : '👧'}
+                                </div>
+                            )}
+                            {theme === 'animal' && (
+                                <div className="text-3xl lg:text-4xl print:text-2xl mb-0.5 print:mb-1 drop-shadow-sm emoji-font">
+                                    {getAnimal(student.id)}
+                                </div>
+                            )}
+                            {theme === 'simple' && (
+                                <div 
+                                    className="absolute top-2 left-2 print:top-1.5 print:left-1.5 w-2 h-2 rounded-full" 
+                                    style={{backgroundColor: student.gender === 'M' ? '#60A5FA' : '#F472B6'}}
+                                ></div>
+                            )}
+
+                            {theme === 'simple' ? (
+                                <div className="flex flex-col items-center mt-1 print:mt-0">
+                                    {parsed.num && <span className="text-[11px] lg:text-xs print:text-[9px] text-gray-500 font-bold mb-0.5 print:mb-0 leading-none">{parsed.num}번</span>}
+                                    <div className="text-xl lg:text-3xl print:text-xl font-black text-gray-800 leading-none whitespace-nowrap tracking-tighter">
+                                        {parsed.name}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className={`px-2 pt-0.5 pb-1 print:px-1 print:py-0.5 print:border-none print:shadow-none print:bg-transparent rounded-full text-xs lg:text-sm print:text-xs font-extrabold shadow-sm border mt-0.5 leading-tight whitespace-nowrap tracking-tighter flex items-center gap-1
+                                    ${student.gender === 'M' ? 'bg-white text-blue-700 border-blue-100' : 'bg-white text-pink-700 border-pink-100'}
+                                `}>
+                                    {parsed.num && <span className="opacity-70 text-[10px]">{parsed.num}.</span>}
+                                    <span>{parsed.name}</span>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="min-h-screen print:min-h-0 print:pb-0 pb-10 print:h-screen print:flex print:items-center print:justify-center">
+                    <header className="bg-emerald-600 text-white p-6 shadow-md rounded-b-3xl text-center mb-8 relative overflow-hidden print:hidden">
+                        <div className="absolute top-0 left-0 w-full h-full opacity-10 flex items-center justify-center pointer-events-none">
+                            <IconUsers size={120} />
+                        </div>
+                        <h1 className="text-3xl font-bold mb-2 relative z-10">✨ 스마트 학급 자리 배치 도우미</h1>
+                        <p className="text-emerald-100 relative z-10">설치 없는 독립 실행형 버전 (오프라인/방화벽 완벽 차단 회피)</p>
+                    </header>
+
+                    <div className="max-w-6xl mx-auto px-4 print:max-w-none print:px-0 print:w-full">
+                        <div className="flex justify-center space-x-2 mb-8 flex-wrap gap-y-2 print:hidden">
+                            <button onClick={() => setActiveTab('settings')} className={`flex items-center px-6 py-3 rounded-full font-bold transition-all ${activeTab === 'settings' ? 'bg-emerald-600 text-white shadow-lg scale-105' : 'bg-white text-gray-500 hover:bg-emerald-100'}`}>
+                                <IconSettings size={20} className="mr-2" /> 1. 기본 설정
+                            </button>
+                            <button onClick={() => setActiveTab('conditions')} className={`flex items-center px-6 py-3 rounded-full font-bold transition-all ${activeTab === 'conditions' ? 'bg-emerald-600 text-white shadow-lg scale-105' : 'bg-white text-gray-500 hover:bg-emerald-100'}`}>
+                                <IconUser size={20} className="mr-2" /> 2. 명렬표 및 조건
+                            </button>
+                            <button onClick={() => setActiveTab('result')} className={`flex items-center px-6 py-3 rounded-full font-bold transition-all ${activeTab === 'result' ? 'bg-emerald-600 text-white shadow-lg scale-105' : 'bg-white text-gray-500 hover:bg-emerald-100'}`}>
+                                <IconCheck size={20} className="mr-2" /> 3. 자리 배치 결과
+                            </button>
+                        </div>
+
+                        {activeTab === 'settings' && (
+                            <div className="bg-white p-8 rounded-2xl shadow-sm border border-emerald-100 animate-fadeIn print:hidden">
+                                
+                                {/* 💡 백업 불러오기 버튼 단독 유지 (저장 버튼은 결과 탭으로 이동) */}
+                                <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 border-b pb-4 gap-4">
+                                    <h2 className="text-2xl font-bold text-emerald-800">기본 환경 설정</h2>
+                                    <div className="flex gap-2 w-full md:w-auto">
+                                        <input type="file" accept=".json" ref={fileInputRef} onChange={handleImport} className="hidden" />
+                                        <button onClick={() => fileInputRef.current.click()} className="flex-1 md:flex-none flex items-center justify-center bg-gray-800 text-white px-6 py-2.5 rounded-lg font-bold hover:bg-black transition shadow-sm">
+                                            <IconFolder size={18} className="mr-2" /> 백업 파일 (.json) 불러오기
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div className="grid md:grid-cols-2 gap-8">
+                                    <div className="space-y-6">
+                                        <div className="flex gap-4">
+                                            <div className="flex-1 bg-blue-50 p-4 rounded-xl border border-blue-100">
+                                                <label className="block text-blue-800 font-bold mb-2 text-center">남학생 수 (최대 35명)</label>
+                                                <input type="number" min="0" max="35" value={boysCount} onChange={(e) => handleCountChange('boys', e.target.value)} className="w-full p-3 border-2 border-blue-200 rounded-xl focus:ring-4 focus:ring-blue-200 outline-none text-center font-bold text-3xl text-blue-700 bg-white" />
+                                            </div>
+                                            <div className="flex-1 bg-pink-50 p-4 rounded-xl border border-pink-100">
+                                                <label className="block text-pink-800 font-bold mb-2 text-center">여학생 수 (최대 35명)</label>
+                                                <input type="number" min="0" max="35" value={girlsCount} onChange={(e) => handleCountChange('girls', e.target.value)} className="w-full p-3 border-2 border-pink-200 rounded-xl focus:ring-4 focus:ring-pink-200 outline-none text-center font-bold text-3xl text-pink-700 bg-white" />
+                                            </div>
+                                        </div>
+                                        <div className="bg-emerald-50 p-4 rounded-xl text-center border border-emerald-100">
+                                            <span className="text-gray-600 font-bold">총 배정 인원: </span>
+                                            <span className="text-2xl font-black text-emerald-600">{boysCount + girlsCount}명</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-6">
+                                        <div>
+                                            <label className="block text-gray-700 font-bold mb-3">자리 대형 형태</label>
+                                            <div className="flex space-x-4">
+                                                <label className={`flex-1 flex flex-col items-center justify-center p-4 rounded-xl border-2 cursor-pointer transition-all ${layout === 'pair' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-gray-200 hover:bg-gray-50'}`}>
+                                                    <input type="radio" name="layout" value="pair" checked={layout === 'pair'} onChange={() => setLayout('pair')} className="sr-only" />
+                                                    <div className="flex space-x-1 mb-2">
+                                                        <div className="w-6 h-6 bg-current rounded-sm"></div><div className="w-6 h-6 bg-current rounded-sm"></div>
+                                                    </div>
+                                                    <span className="font-bold">짝꿍 대형 (2인석)</span>
+                                                </label>
+                                                <label className={`flex-1 flex flex-col items-center justify-center p-4 rounded-xl border-2 cursor-pointer transition-all ${layout === 'single' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-gray-200 hover:bg-gray-50'}`}>
+                                                    <input type="radio" name="layout" value="single" checked={layout === 'single'} onChange={() => setLayout('single')} className="sr-only" />
+                                                    <div className="flex space-x-2 mb-2">
+                                                        <div className="w-6 h-6 bg-current rounded-sm"></div><div className="w-6 h-6 bg-current rounded-sm"></div>
+                                                    </div>
+                                                    <span className="font-bold">시험 대형 (1인석)</span>
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex gap-4">
+                                            <div className="flex-1">
+                                                <label className="block text-gray-700 font-bold mb-2">분단(열) 개수 지정</label>
+                                                <select value={bundans} onChange={(e) => setBundans(parseInt(e.target.value))} className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-bold">
+                                                    <option value={2}>2분단</option>
+                                                    <option value={3}>3분단</option>
+                                                    <option value={4}>4분단</option>
+                                                    <option value={5}>5분단</option>
+                                                    <option value={6}>6분단</option>
+                                                </select>
+                                            </div>
+                                            <div className="flex-1">
+                                                <label className="block text-gray-700 font-bold mb-2">자리표 디자인 테마 🎨</label>
+                                                <select value={theme} onChange={(e) => setTheme(e.target.value)} className="w-full p-3 border border-emerald-300 bg-emerald-50 text-emerald-800 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-bold">
+                                                    <option value="simple">심플 모던 (텍스트)</option>
+                                                    <option value="emoji">학생 이모지 (👦/👧)</option>
+                                                    <option value="animal">귀여운 동물 (🐶/🐰)</option>
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <div className="animate-fadeIn">
+                                            <label className="block text-gray-700 font-bold mb-2">성별 정렬 규칙</label>
+                                            {layout === 'pair' ? (
+                                                <select value={genderPattern} onChange={(e) => setGenderPattern(e.target.value)} className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-bold">
+                                                    <option value="random">자유롭게 섞기 (무작위)</option>
+                                                    <option value="same">동성 짝꿍 (가용 인원 내 묶음 우선)</option>
+                                                    <option value="same_seq_M">동성 짝꿍 (남학생부터 1분단 순차 채우기)</option>
+                                                    <option value="same_seq_F">동성 짝꿍 (여학생부터 1분단 순차 채우기)</option>
+                                                    <option value="mixed">남녀 짝꿍 (좌우 위치 무작위)</option>
+                                                    <option value="column_MF">남녀 짝꿍 (항상 왼쪽 남자, 오른쪽 여자)</option>
+                                                    <option value="column_FM">남녀 짝꿍 (항상 왼쪽 여자, 오른쪽 남자)</option>
+                                                </select>
+                                            ) : (
+                                                <select value={genderPattern} onChange={(e) => setGenderPattern(e.target.value)} className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-bold">
+                                                    <option value="random">자유롭게 섞기 (무작위)</option>
+                                                    <option value="column_MF">분단별 교차 (홀수분단 남, 짝수분단 여)</option>
+                                                    <option value="column_FM">분단별 교차 (홀수분단 여, 짝수분단 남)</option>
+                                                </select>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="mt-8 text-right">
+                                    <button onClick={() => setActiveTab('conditions')} className="bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-emerald-700 transition shadow-md inline-flex items-center">
+                                        다음 단계로 <IconCheck size={20} className="ml-2" />
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'conditions' && (
+                            <div className="space-y-6 animate-fadeIn print:hidden">
+                                
+                                <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-6 shadow-sm">
+                                    <div className="flex justify-between items-center cursor-pointer" onClick={() => setShowSheetGuide(!showSheetGuide)}>
+                                        <h2 className="text-xl font-bold text-indigo-800 flex items-center">
+                                            <IconLink size={20} className="mr-2" /> 🔗 구글 스프레드시트 연동 (최초 1회 명단 등록용)
+                                        </h2>
+                                        <button className="text-indigo-600 font-bold text-sm bg-indigo-100 px-4 py-2 rounded-lg hover:bg-indigo-200">
+                                            {showSheetGuide ? '설명 닫기' : '설명 보기'}
+                                        </button>
+                                    </div>
+                                    
+                                    {showSheetGuide && (
+                                        <div className="mt-4 text-sm text-indigo-700 bg-white p-4 rounded-xl border border-indigo-100 shadow-inner">
+                                            <p className="font-bold mb-2 text-lg">💡 시트를 아래와 같이 작성해 주세요 (1행은 제목으로 무시됨)</p>
+                                            <ul className="list-disc pl-5 space-y-1 mb-2">
+                                                <li><strong>A열 (남학생) / B열 (여학생):</strong> 편하게 <strong>"번호 이름" (예: 15 곽태민)</strong> 형식으로 적어주세요.</li>
+                                                <li><strong>C열, D열 (기피 짝꿍):</strong> 편하게 <strong>"이름" (예: 곽태민)</strong> 만 적어주셔도 프로그램이 알아서 동일 인물로 매칭합니다!</li>
+                                            </ul>
+                                            <p className="text-xs bg-indigo-50 p-2 rounded text-indigo-500 font-bold">※ 공유 설정 &gt; "링크가 있는 모든 사용자"로 변경 후 링크를 붙여넣으세요!</p>
+                                        </div>
+                                    )}
+
+                                    <div className="flex gap-2 mt-4">
+                                        <input 
+                                            type="text" 
+                                            placeholder="공유된 구글 스프레드시트 링크를 붙여넣으세요" 
+                                            value={sheetUrl}
+                                            onChange={(e) => setSheetUrl(e.target.value)}
+                                            className="flex-1 p-3 border-2 border-indigo-200 rounded-xl focus:ring-4 focus:ring-indigo-100 outline-none transition font-bold text-gray-600"
+                                        />
+                                        <button 
+                                            onClick={handleLoadSheet}
+                                            disabled={isLoadingSheet}
+                                            className="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-indigo-700 transition shadow-md whitespace-nowrap disabled:bg-indigo-400"
+                                        >
+                                            {isLoadingSheet ? '데이터 분석 및 불러오는 중...' : '명단 불러오기'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="grid lg:grid-cols-3 gap-6">
+                                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-emerald-100 lg:col-span-1 max-h-[700px] overflow-y-auto">
+                                        <h2 className="text-xl font-bold mb-4 text-emerald-800 sticky top-0 bg-white pb-2 border-b flex items-center justify-between">
+                                            <span>학생 이름 수정</span>
+                                            <span className="text-sm font-normal text-gray-500 bg-gray-100 px-2 py-0.5 rounded">(직접 입력 가능)</span>
+                                        </h2>
+                                        <div className="space-y-4">
+                                            <div>
+                                                <h3 className="font-bold text-blue-600 mb-2 border-b-2 border-blue-100 pb-1">남학생 ({boysCount}명)</h3>
+                                                <div className="space-y-2">
+                                                    {students.filter(s => s.gender === 'M').map(student => (
+                                                        <input key={student.id} id={`input-${student.id}`} type="text" value={student.name} onFocus={(e) => e.target.select()} onChange={(e) => handleStudentNameChange(student.id, e.target.value)} onKeyDown={(e) => handleKeyDown(e, student.id)} className="w-full p-2 text-sm border border-gray-200 rounded-md bg-blue-50 focus:bg-white focus:ring-2 focus:ring-blue-400 outline-none transition font-bold" />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <h3 className="font-bold text-pink-600 mb-2 border-b-2 border-pink-100 pb-1 mt-6">여학생 ({girlsCount}명)</h3>
+                                                <div className="space-y-2">
+                                                    {students.filter(s => s.gender === 'F').map(student => (
+                                                        <input key={student.id} id={`input-${student.id}`} type="text" value={student.name} onFocus={(e) => e.target.select()} onChange={(e) => handleStudentNameChange(student.id, e.target.value)} onKeyDown={(e) => handleKeyDown(e, student.id)} className="w-full p-2 text-sm border border-gray-200 rounded-md bg-pink-50 focus:bg-white focus:ring-2 focus:ring-pink-400 outline-none transition font-bold" />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="lg:col-span-2 space-y-6">
+                                        
+                                        {/* 💡 기피 조건 추가 영역 (이전 짝꿍 자동 추가 버튼 신설) */}
+                                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-emerald-100">
+                                            <h2 className="text-xl font-bold mb-4 text-emerald-800 flex items-center justify-between">
+                                                <div className="flex items-center"><IconUserMinus size={20} className="mr-2 text-red-500" /> 짝꿍 기피 조건 관리</div>
+                                                <button onClick={handleAutoAddForbidden} className="bg-red-500 text-white text-sm px-4 py-2 rounded-lg font-bold hover:bg-red-600 transition shadow-sm flex items-center">
+                                                    <IconSparkles size={16} className="mr-2" /> 이전 짝꿍 자동 기피 추가
+                                                </button>
+                                            </h2>
+                                            
+                                            <div className="bg-red-50 p-4 rounded-xl border border-red-100 mb-4">
+                                                <p className="text-sm text-red-800 font-bold">
+                                                    💡 우측 상단의 <strong className="text-red-600">[자동 기피 추가]</strong> 버튼을 누르면 이전 달 좌석표에서 나란히 앉았던 조합이 한 번에 등록(누적)됩니다.
+                                                </p>
+                                            </div>
+
+                                            <div className="flex items-center space-x-2 mb-4">
+                                                <select value={fp1} onChange={e => setFp1(e.target.value)} className="flex-1 p-2 border rounded-lg focus:ring-2 focus:ring-red-400 outline-none font-bold">
+                                                    <option value="">-- 수동 선택 --</option>
+                                                    {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                                </select>
+                                                <span className="font-bold text-gray-400">↔</span>
+                                                <select value={fp2} onChange={e => setFp2(e.target.value)} className="flex-1 p-2 border rounded-lg focus:ring-2 focus:ring-red-400 outline-none font-bold">
+                                                    <option value="">-- 수동 선택 --</option>
+                                                    {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                                </select>
+                                                <button onClick={addForbiddenPair} className="bg-gray-800 text-white px-4 py-2 rounded-lg font-bold hover:bg-black transition whitespace-nowrap">추가</button>
+                                            </div>
+
+                                            <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 bg-gray-50 rounded-lg border">
+                                                <div className="w-full mb-1 text-sm text-gray-500 font-bold">현재 누적된 기피 조건: 총 {forbiddenPairs.length}건</div>
+                                                {forbiddenPairs.length === 0 && <span className="text-sm text-gray-400">등록된 조건이 없습니다.</span>}
+                                                {forbiddenPairs.map((pair, idx) => {
+                                                    const s1 = students.find(s => s.id === pair.id1)?.name;
+                                                    const s2 = students.find(s => s.id === pair.id2)?.name;
+                                                    return (
+                                                        <div key={idx} className="bg-white border border-red-200 text-red-700 px-3 py-1 rounded-full text-sm flex items-center shadow-sm">
+                                                            <span className="font-bold mr-2">{s1} ❌ {s2}</span>
+                                                            <button onClick={() => removeForbiddenPair(idx)} className="text-red-400 hover:text-red-700 p-1 rounded-full hover:bg-red-100 transition"><IconX size={14} /></button>
+                                                        </div>
+                                                    )
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-emerald-100">
+                                            <h2 className="text-xl font-bold mb-4 text-emerald-800 flex items-center justify-between">
+                                                <div className="flex items-center"><IconRefreshCw size={20} className="mr-2 text-indigo-500" /> 앞자리 / 뒷자리 교체 지정</div>
+                                                <button onClick={handleAutoReverse} className="bg-indigo-600 text-white text-sm px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 transition shadow-sm flex items-center">
+                                                    <IconSparkles size={16} className="mr-2" /> 이전 좌석 기준 자동 반전
+                                                </button>
+                                            </h2>
+                                            <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100 mb-6">
+                                                <p className="text-sm text-indigo-800 font-bold">
+                                                    💡 1단계 (권장): 우측 상단의 <strong className="text-indigo-600">[이전 좌석 기준 자동 반전]</strong>을 누르면 지난달 데이터를 바탕으로 앞/뒤가 일괄 교체됩니다.<br/>
+                                                    <span className="text-xs text-indigo-600 font-normal mt-1 inline-block">
+                                                        💡 2단계 (예외): 아래 수동 버튼은 시력 문제 등 <strong>예외적으로 위치 고정이 필요한 학생</strong>에게만 조정용으로 사용하세요. (미지정 학생은 무작위 배정)
+                                                    </span>
+                                                </p>
+                                            </div>
+
+                                            <div className="flex gap-4 mb-4">
+                                                <div className="flex-1 bg-white p-3 rounded-xl border-2 border-indigo-200 text-center shadow-sm">
+                                                    <span className="text-indigo-800 font-bold text-sm block mb-1">앞자리 ({frontSeatCount}석)</span>
+                                                    <span className="text-2xl font-black text-indigo-600">{Object.values(positionConstraints).filter(v => v === 'front').length}명</span>
+                                                </div>
+                                                <div className="flex-1 bg-white p-3 rounded-xl border-2 border-amber-200 text-center shadow-sm">
+                                                    <span className="text-amber-800 font-bold text-sm block mb-1">뒷자리 ({backSeatCount}석)</span>
+                                                    <span className="text-2xl font-black text-amber-600">{Object.values(positionConstraints).filter(v => v === 'back').length}명</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-60 overflow-y-auto pr-2 border-t pt-4">
+                                                {students.map(s => (
+                                                    <div key={s.id} className="flex items-center justify-between bg-gray-50 border rounded-lg p-2 shadow-sm">
+                                                        <span className={`font-bold text-sm ${s.gender === 'M' ? 'text-blue-700' : 'textpink-700'} truncate mr-2`}>{s.name}</span>
+                                                        <div className="flex rounded-md overflow-hidden border shrink-0">
+                                                            <button 
+                                                                onClick={() => setPositionConstraints(prev => ({...prev, [s.id]: 'front'}))}
+                                                                className={`px-3 py-1.5 text-xs font-bold transition-colors ${positionConstraints[s.id] === 'front' ? 'bg-indigo-500 text-white' : 'bg-white text-gray-400 hover:bg-gray-100'}`}
+                                                            >앞</button>
+                                                            <button 
+                                                                onClick={() => {
+                                                                    const next = {...positionConstraints};
+                                                                    delete next[s.id];
+                                                                    setPositionConstraints(next);
+                                                                }}
+                                                                className={`px-3 py-1.5 text-xs font-bold transition-colors ${!positionConstraints[s.id] ? 'bg-gray-600 text-white' : 'bg-white text-gray-400 hover:bg-gray-100 border-l border-r'}`}
+                                                            >무관</button>
+                                                            <button 
+                                                                onClick={() => setPositionConstraints(prev => ({...prev, [s.id]: 'back'}))}
+                                                                className={`px-3 py-1.5 text-xs font-bold transition-colors ${positionConstraints[s.id] === 'back' ? 'bg-amber-500 text-white' : 'bg-white text-gray-400 hover:bg-gray-100'}`}
+                                                            >뒤</button>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-emerald-100">
+                                            <h2 className="text-xl font-bold mb-4 text-emerald-800 flex items-center">
+                                                <IconMapPin size={20} className="mr-2 text-indigo-500" /> 자리 사전 지정 (고정석)
+                                            </h2>
+                                            <div className="bg-gray-50 p-6 rounded-xl border border-gray-200 overflow-x-auto flex flex-col items-center">
+                                                <p className="text-sm text-gray-600 mb-6 font-bold bg-white px-4 py-2 rounded-full border border-gray-200 shadow-sm">
+                                                    💡 클릭하여 학생을 지정하고, <span className="text-red-500">지정된 자리를 다시 클릭하면 취소</span>됩니다.
+                                                </p>
+                                                
+                                                <div className="flex flex-col gap-4 mb-8">
+                                                    {Array.from({ length: rows }).map((_, originalRIdx) => {
+                                                        const rIdx = rows - 1 - originalRIdx;
+                                                        return (
+                                                            <div key={rIdx} className="flex gap-6 lg:gap-10 justify-center">
+                                                                {Array.from({ length: bundans }).map((_, originalBIdx) => {
+                                                                    const bIdx = bundans - 1 - originalBIdx; 
+                                                                    const seatsInBundan = layout === 'pair' ? 2 : 1;
+                                                                    return (
+                                                                        <div key={bIdx} className="flex gap-2">
+                                                                            {Array.from({ length: seatsInBundan }).map((_, originalSIdx) => {
+                                                                                const sIdx = seatsInBundan - 1 - originalSIdx; 
+                                                                                const i = rIdx * cols + bIdx * seatsInBundan + sIdx;
+                                                                                const isExtraSeat = i >= validSeatCount;
+                                                                                const isFixed = fixedSeats[i];
+                                                                                const fixedStudent = isFixed ? students.find(s => s.id === fixedSeats[i]) : null;
+
+                                                                                if (isExtraSeat) return <div key={i} className="w-14 h-14 border-2 border-dashed border-gray-300 rounded-lg flex items-center justify-center opacity-30"></div>;
+
+                                                                                return (
+                                                                                    <div key={i} onClick={() => {
+                                                                                        if (isFixed) {
+                                                                                            const newFixed = {...fixedSeats};
+                                                                                            delete newFixed[i];
+                                                                                            setFixedSeats(newFixed);
+                                                                                        } else {
+                                                                                            setSelectedSeatIndex(i);
+                                                                                        }
+                                                                                    }} className={`relative w-14 h-14 rounded-lg border-2 flex items-center justify-center cursor-pointer transition-all shadow-sm ${isFixed ? (fixedStudent?.gender === 'M' ? 'bg-blue-100 border-blue-400' : 'bg-pink-100 border-pink-400') : 'bg-white border-gray-300 hover:border-emerald-400 hover:bg-emerald-50'}`}>
+                                                                                        {isFixed ? <span className="font-bold text-sm text-gray-800">{fixedStudent?.name}</span> : <span className="text-xs text-gray-400">{i + 1}번</span>}
+                                                                                        {isFixed && <div className="absolute -top-2 -right-2 bg-indigo-500 text-white rounded-full p-0.5"><IconMapPin size={10} /></div>}
+                                                                                    </div>
+                                                                                )
+                                                                            })}
+                                                                        </div>
+                                                                    )
+                                                                })}
+                                                            </div>
+                                                        )
+                                                    })}
+                                                </div>
+
+                                                <div className="w-1/2 min-w-[150px] bg-emerald-800 text-white text-center py-2 rounded-lg font-bold shadow-md">교탁 / 칠판</div>
+                                            </div>
+                                        </div>
+
+                                        <div className="text-right mt-4">
+                                            <button onClick={generateSeats} className="bg-emerald-600 text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-emerald-700 transition shadow-lg w-full lg:w-auto inline-flex items-center justify-center">
+                                                <IconRefreshCw size={24} className="mr-2" /> 이 조건으로 자리 배치 시작하기
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'result' && (
+                            <div className="space-y-6 animate-fadeIn">
+                                {errorMsg && (
+                                    <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-r-lg shadow-sm text-red-700 font-bold flex items-center print:hidden">
+                                        <IconAlertCircle size={20} className="mr-2" /> {errorMsg}
+                                    </div>
+                                )}
+                                {warningMsg && (
+                                    <div className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-lg shadow-sm text-amber-800 font-bold flex items-center print:hidden">
+                                        <IconAlertCircle size={20} className="mr-2 shrink-0" /> {warningMsg}
+                                    </div>
+                                )}
+
+                                {/* 💡 공간 낭비 방지: 레이아웃 구조를 상단(제목+버튼)과 하단(안내문구)으로 분리하여 콤팩트하게 배치 */}
+                                <div className="flex flex-col gap-4 bg-white p-6 rounded-2xl shadow-sm border border-emerald-100 print:hidden">
+                                    <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
+                                        <div>
+                                            <h2 className="text-2xl font-bold text-emerald-800">🎉 자리 배치 완료!</h2>
+                                            <p className="text-gray-500 mt-1 text-sm lg:text-base">마음에 들지 않으면 다시 배치하기를 눌러주세요.</p>
+                                        </div>
+                                        
+                                        <div className="flex flex-wrap gap-2 w-full xl:w-auto justify-start xl:justify-end items-center">
+                                            <button onClick={generateSeats} disabled={isGenerating} className="bg-white border-2 border-emerald-600 text-emerald-600 px-5 py-2.5 rounded-xl font-bold hover:bg-emerald-50 transition shadow-sm flex items-center disabled:opacity-50">
+                                                <IconRefreshCw size={18} className={`mr-1.5 ${isGenerating ? 'animate-spin' : ''}`} /> 다시 배치
+                                            </button>
+                                            
+                                            <button onClick={handleExport} className="bg-emerald-100 text-emerald-800 border border-emerald-300 px-5 py-2.5 rounded-xl font-bold hover:bg-emerald-200 transition shadow-sm flex items-center">
+                                                <IconSave size={18} className="mr-1.5" /> 상태 저장
+                                            </button>
+                                            
+                                            <div className="flex items-center gap-2 border-l border-gray-200 pl-3 ml-1 relative">
+                                                <button onClick={() => setShowPrintGuide(!showPrintGuide)} className="text-gray-400 hover:text-blue-600 transition p-2 bg-gray-50 rounded-lg hover:bg-blue-50" title="인쇄 가이드 보기">
+                                                    <IconAlertCircle size={20} />
+                                                </button>
+                                                {showPrintGuide && (
+                                                    <div className="absolute top-14 right-0 bg-blue-50 border border-blue-200 p-4 rounded-xl shadow-xl text-sm text-blue-800 w-80 text-left animate-fadeIn z-50">
+                                                        <p className="font-bold mb-2 text-base">🖨️ 이렇게 인쇄/저장하세요!</p>
+                                                        <ul className="list-disc pl-5 space-y-1 mb-2 text-gray-700">
+                                                            <li><strong>대상:</strong> 프린터 기기 또는 'PDF로 저장'</li>
+                                                            <li><strong>방향:</strong> <span className="text-blue-600 font-bold">가로</span></li>
+                                                            <li><strong>배율:</strong> <span className="text-blue-600 font-bold">기본값(100%)</span> 또는 용지에 맞춤 설정</li>
+                                                            <li><strong>옵션 - 머리글과 바닥글:</strong> <span className="text-red-500 font-bold">체크 해제 ❌</span></li>
+                                                            <li><strong>옵션 - 배경 그래픽:</strong> <span className="text-blue-600 font-bold">체크 ✅</span></li>
+                                                        </ul>
+                                                        <p className="text-xs text-gray-500 mt-2">※ A4 용지에 쏙 들어가도록 특수 최적화가 적용되어 있습니다.</p>
+                                                    </div>
+                                                )}
+                                                <button onClick={handlePrint} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-blue-700 transition shadow-sm flex items-center">
+                                                    <IconPrinter size={18} className="mr-1.5" /> 바로 인쇄
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mt-1">
+                                        <div className="flex items-center text-blue-700 bg-blue-50 px-4 py-3 rounded-xl border border-blue-200 text-sm font-bold shadow-sm">
+                                            <IconRefreshCw size={18} className="mr-2 shrink-0" />
+                                            <span>수동 교체: 바꿀 두 학생의 책상을 차례대로 클릭하세요.</span>
+                                        </div>
+                                        <div className="flex items-center text-emerald-700 bg-emerald-50 px-4 py-3 rounded-xl border border-emerald-200 text-sm font-bold shadow-sm">
+                                            <IconSave size={18} className="mr-2 shrink-0 text-emerald-600" />
+                                            <span>백업 필수: 다음 달 이전 자리 적용을 위해 상단의 [상태 저장]을 꼭 누르세요!</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {seatingGrid && (
+                                    <div id="print-wrapper" className="w-full overflow-x-auto pb-8 text-center print:overflow-visible print:pb-0 print:w-auto">
+                                        <div id="print-inner" className="inline-block text-left p-4 print:p-0">
+                                            <div className="bg-[#f0fdf4] p-8 lg:p-12 pb-12 lg:pb-16 rounded-3xl shadow-lg border border-emerald-200 flex flex-row gap-8 print:gap-6 items-start w-max mx-auto print:shadow-none print:border-none print:bg-white print:m-0 print:p-0 print:items-center">
+                                                
+                                                {/* 자리배치도 영역 */}
+                                                <div className="flex flex-col items-center min-w-max">
+                                                    
+                                                    {/* 학생 책상 영역 */}
+                                                    <div className="flex flex-col gap-y-4 lg:gap-y-6 print:gap-y-4 items-center">
+                                                        {Array.from({ length: rows }).map((_, originalRIdx) => {
+                                                            const rIdx = rows - 1 - originalRIdx; 
+                                                            return (
+                                                                <div key={rIdx} className="flex gap-x-8 lg:gap-x-12 print:gap-x-6">
+                                                                    {Array.from({ length: bundans }).map((_, originalBIdx) => {
+                                                                        const bIdx = bundans - 1 - originalBIdx; 
+                                                                        const seatsInBundan = layout === 'pair' ? 2 : 1;
+                                                                        return (
+                                                                            <div key={bIdx} className="flex gap-x-2 print:gap-x-2">
+                                                                                {Array.from({ length: seatsInBundan }).map((_, originalSIdx) => {
+                                                                                    const sIdx = seatsInBundan - 1 - originalSIdx; 
+                                                                                    const i = rIdx * cols + bIdx * seatsInBundan + sIdx;
+                                                                                    const student = seatingGrid[i];
+                                                                                    const isExtraSeat = i >= validSeatCount;
+                                                                                    
+                                                                                    return renderDesk(student, isExtraSeat, i);
+                                                                                })}
+                                                                            </div>
+                                                                        )
+                                                                    })}
+                                                                </div>
+                                                            )
+                                                        })}
+                                                    </div>
+
+                                                    {/* 교탁 및 칠판 영역 */}
+                                                    <div className="mt-10 print:mt-6 relative flex flex-col items-center w-full">
+                                                        <div className="w-32 h-10 print:h-8 print:w-28 bg-amber-700 rounded-b-xl print:rounded-b-lg shadow-md border-t-4 border-amber-900 flex items-center justify-center text-white font-bold opacity-90 z-10 print:text-sm">교 탁</div>
+                                                        <div className="w-[80%] max-w-[600px] min-w-[300px] print:min-w-[400px] bg-[#2d5a27] border-8 print:border-4 border-[#6b4226] h-20 print:h-12 rounded-sm shadow-xl print:shadow-md flex items-center justify-center relative mt-3 print:mt-2">
+                                                            <span className="text-white text-3xl print:text-xl font-black tracking-widest opacity-80" style={{ fontFamily: 'sans-serif' }}>칠 판</span>
+                                                            <div className="absolute top-2 print:top-1 left-4 w-16 print:w-10 h-1.5 print:h-1 bg-white rounded-full opacity-60"></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* 명렬표 영역 */}
+                                                <div className="w-[200px] print:w-[160px] bg-white p-4 pb-6 print:p-3 print:pb-4 rounded-2xl border-2 border-emerald-100 print:border-gray-200 shadow-sm print:shadow-none flex-shrink-0">
+                                                    <h3 className="text-lg print:text-sm font-black text-emerald-800 mb-3 print:mb-2 text-center border-b-2 border-emerald-100 pb-2">학급 명렬표</h3>
+                                                    <div className="flex gap-2 print:gap-1.5">
+                                                        <div className="flex-1">
+                                                            <h4 className="text-[11px] font-bold text-blue-600 mb-2 print:mb-1 text-center bg-blue-50 rounded-full py-1 border border-blue-100">남학생</h4>
+                                                            <div className="space-y-1 pb-1">
+                                                                {students.filter(s => s.gender === 'M').sort((a,b) => parseInt(a.id.slice(1)) - parseInt(b.id.slice(1))).map(s => {
+                                                                    const parsed = parseName(s.name);
+                                                                    return (
+                                                                        <div key={s.id} className="flex items-center justify-start w-full text-xs print:text-[10px] px-1 py-1.5 min-h-[28px] print:min-h-0 rounded-md bg-gray-50 border border-gray-100 print:border-gray-200 whitespace-nowrap overflow-hidden">
+                                                                            {parsed.num ? (
+                                                                                <>
+                                                                                    <span className="w-4 shrink-0 text-[10px] print:text-[8px] text-gray-400 font-bold text-right mr-1">{parsed.num}.</span>
+                                                                                    <span className="font-bold text-gray-700 tracking-tighter leading-none truncate">{parsed.name}</span>
+                                                                                </>
+                                                                            ) : (
+                                                                                <span className="font-bold text-gray-700 tracking-tighter leading-none truncate w-full text-center">{parsed.name}</span>
+                                                                            )}
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <h4 className="text-[11px] font-bold text-pink-600 mb-2 print:mb-1 text-center bg-pink-50 rounded-full py-1 border border-pink-100">여학생</h4>
+                                                            <div className="space-y-1 pb-1">
+                                                                {students.filter(s => s.gender === 'F').sort((a,b) => parseInt(a.id.slice(1)) - parseInt(b.id.slice(1))).map(s => {
+                                                                    const parsed = parseName(s.name);
+                                                                    return (
+                                                                        <div key={s.id} className="flex items-center justify-start w-full text-xs print:text-[10px] px-1 py-1.5 min-h-[28px] print:min-h-0 rounded-md bg-gray-50 border border-gray-100 print:border-gray-200 whitespace-nowrap overflow-hidden">
+                                                                            {parsed.num ? (
+                                                                                <>
+                                                                                    <span className="w-4 shrink-0 text-[10px] print:text-[8px] text-gray-400 font-bold text-right mr-1">{parsed.num}.</span>
+                                                                                    <span className="font-bold text-gray-700 tracking-tighter leading-none truncate">{parsed.name}</span>
+                                                                                </>
+                                                                            ) : (
+                                                                                <span className="font-bold text-gray-700 tracking-tighter leading-none truncate w-full text-center">{parsed.name}</span>
+                                                                            )}
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {selectedSeatIndex !== null && activeTab === 'conditions' && (
+                        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 print:hidden">
+                            <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl animate-fadeIn">
+                                <h3 className="text-xl font-bold mb-4 flex items-center border-b pb-2">
+                                    <IconMapPin className="text-indigo-500 mr-2" /> {selectedSeatIndex + 1}번 자리 지정
+                                </h3>
+                                <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto mb-4 p-2 bg-gray-50 rounded-lg">
+                                    <button onClick={() => { const newFixed = {...fixedSeats}; delete newFixed[selectedSeatIndex]; setFixedSeats(newFixed); setSelectedSeatIndex(null); }} className={`p-3 text-left rounded-lg border font-bold ${!fixedSeats[selectedSeatIndex] ? 'bg-gray-800 text-white' : 'bg-white hover:bg-gray-100 text-gray-600'}`}>지정 해제 (빈자리)</button>
+                                    {students.map(s => {
+                                        const isAssignedElsewhere = Object.entries(fixedSeats).some(([idx, id]) => id === s.id && parseInt(idx) !== selectedSeatIndex);
+                                        return (
+                                            <button key={s.id} disabled={isAssignedElsewhere} onClick={() => { setFixedSeats({...fixedSeats, [selectedSeatIndex]: s.id}); setSelectedSeatIndex(null); }} className={`p-3 text-left rounded-lg border font-bold flex items-center justify-between ${fixedSeats[selectedSeatIndex] === s.id ? (s.gender === 'M' ? 'bg-blue-500 text-white border-blue-600' : 'bg-pink-500 text-white border-pink-600') : (isAssignedElsewhere ? 'bg-gray-100 text-gray-400 opacity-50 cursor-not-allowed' : (s.gender === 'M' ? 'bg-blue-50 text-blue-800 hover:bg-blue-100 border-blue-200' : 'bg-pink-50 text-pink-800 hover:bg-pink-100 border-pink-200'))}`}>
+                                                <span>{s.name}</span>
+                                                {isAssignedElsewhere && <span className="text-xs bg-gray-200 px-2 py-1 rounded">배정됨</span>}
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                                <button onClick={() => setSelectedSeatIndex(null)} className="w-full bg-gray-200 text-gray-800 p-3 rounded-xl font-bold hover:bg-gray-300 transition">닫기</button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
